@@ -1,0 +1,12 @@
+{
+  "name": "mp4-browser",
+  "version": "1.0.0",
+  "description": "Browse and search MP4 files on mounted SSD",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

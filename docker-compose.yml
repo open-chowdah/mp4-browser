@@ -1,0 +1,12 @@
+services:
+  mp4-browser:
+    build: .
+    container_name: mp4-browser
+    environment:
+      - PORT=8080
+      - MEDIA_ROOT=/media
+    ports:
+      - "5891:8080"
+    volumes:
+      - "/Volumes/X10 Pro:/media:ro"
+    restart: unless-stopped

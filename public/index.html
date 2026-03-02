@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MP4 Browser</title>
+  <style>
+    body { font-family: Inter, system-ui, sans-serif; margin: 0; background: #0b1220; color: #e5e7eb; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 20px; }
+    h1 { margin: 0 0 12px; }
+    .card { background: #121b2f; border: 1px solid #283453; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+    input, button { font-size: 14px; padding: 10px; border-radius: 8px; border: 1px solid #3a4c73; background: #0e162a; color: #e5e7eb; }
+    button { cursor: pointer; background: #1a2a4d; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border-bottom: 1px solid #2a3758; text-align: left; padding: 8px; font-size: 13px; }
+    .muted { color: #9ca3af; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🎬 MP4 Browser</h1>
+    <div class="card">
+      <div class="row">
+        <input id="query" placeholder="Search filename or path (e.g. trailer)" style="flex:1; min-width:260px;" />
+        <button id="searchBtn">Search</button>
+        <button id="refreshBtn">Refresh All</button>
+      </div>
+      <p class="muted" id="meta"></p>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <input id="existsName" placeholder="Exact or partial filename to check (e.g. movie.mp4)" style="flex:1; min-width:260px;" />
+        <button id="existsBtn">Check Exists</button>
+      </div>
+      <p id="existsResult" class="muted"></p>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Path</th>
+            <th>Size (MB)</th>
+            <th>Modified</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const rowsEl = document.getElementById('rows');
+    const metaEl = document.getElementById('meta');
+    const queryEl = document.getElementById('query');
+    const existsNameEl = document.getElementById('existsName');
+    const existsResultEl = document.getElementById('existsResult');
+
+    const fmtMb = (n) => (n / (1024 * 1024)).toFixed(2);
+
+    function renderRows(files) {
+      rowsEl.innerHTML = files.map(f => `
+        <tr>
+          <td>${f.name}</td>
+          <td>${f.path}</td>
+          <td>${fmtMb(f.sizeBytes)}</td>
+          <td>${new Date(f.modifiedAt).toLocaleString()}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadFiles() {
+      const q = encodeURIComponent(queryEl.value.trim());
+      const res = await fetch(`/api/files?q=${q}`);
+      const data = await res.json();
+      if (!res.ok) {
+        metaEl.textContent = data.error || 'Failed to load files';
+        rowsEl.innerHTML = '';
+        return;
+      }
+      metaEl.textContent = `Root: ${data.mediaRoot} • ${data.count} result(s)`;
+      renderRows(data.files);
+    }
+
+    async function checkExists() {
+      const name = existsNameEl.value.trim();
+      if (!name) return;
+      const res = await fetch(`/api/exists?name=${encodeURIComponent(name)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        existsResultEl.textContent = data.error || 'Check failed';
+        return;
+      }
+      existsResultEl.textContent = data.exists
+        ? `✅ Found ${data.count} match(es)`
+        : `❌ No matches for "${name}"`;
+    }
+
+    document.getElementById('searchBtn').addEventListener('click', loadFiles);
+    document.getElementById('refreshBtn').addEventListener('click', () => { queryEl.value=''; loadFiles(); });
+    document.getElementById('existsBtn').addEventListener('click', checkExists);
+
+    loadFiles();
+  </script>
+</body>
+</html>
