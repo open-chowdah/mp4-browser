@@ -15,6 +15,8 @@
     table { width: 100%; border-collapse: collapse; margin-top: 10px; }
     th, td { border-bottom: 1px solid #2a3758; text-align: left; padding: 8px; font-size: 13px; }
     .muted { color: #9ca3af; font-size: 13px; }
+    .pager { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+    .pager button[disabled] { opacity: .5; cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -24,9 +26,9 @@
       <div class="row">
         <input id="query" placeholder="Search filename or path (e.g. trailer)" style="flex:1; min-width:260px;" />
         <button id="searchBtn">Search</button>
-        <button id="refreshBtn">Refresh All</button>
+        <button id="refreshBtn">Clear</button>
       </div>
-      <p class="muted" id="meta"></p>
+      <p class="muted" id="meta">Start typing to search MP4 files…</p>
     </div>
 
     <div class="card">
@@ -49,6 +51,11 @@
         </thead>
         <tbody id="rows"></tbody>
       </table>
+      <div class="pager">
+        <button id="prevBtn">Previous</button>
+        <span class="muted" id="pageInfo">Page 0 / 0</span>
+        <button id="nextBtn">Next</button>
+      </div>
     </div>
   </div>
 
@@ -58,10 +65,22 @@
     const queryEl = document.getElementById('query');
     const existsNameEl = document.getElementById('existsName');
     const existsResultEl = document.getElementById('existsResult');
+    const pageInfoEl = document.getElementById('pageInfo');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+
+    const pageSize = 10;
+    let currentPage = 1;
+    let totalPages = 0;
 
     const fmtMb = (n) => (n / (1024 * 1024)).toFixed(2);
 
     function renderRows(files) {
+      if (!files.length) {
+        rowsEl.innerHTML = '<tr><td colspan="4" class="muted">No results.</td></tr>';
+        return;
+      }
+
       rowsEl.innerHTML = files.map(f => `
         <tr>
           <td>${f.name}</td>
@@ -72,17 +91,38 @@
       `).join('');
     }
 
-    async function loadFiles() {
-      const q = encodeURIComponent(queryEl.value.trim());
-      const res = await fetch(`/api/files?q=${q}`);
+    function updatePager() {
+      pageInfoEl.textContent = `Page ${totalPages ? currentPage : 0} / ${totalPages}`;
+      prevBtn.disabled = currentPage <= 1;
+      nextBtn.disabled = currentPage >= totalPages;
+    }
+
+    async function loadFiles(page = 1) {
+      const qRaw = queryEl.value.trim();
+
+      if (!qRaw) {
+        rowsEl.innerHTML = '';
+        metaEl.textContent = 'Start typing to search MP4 files…';
+        currentPage = 1;
+        totalPages = 0;
+        updatePager();
+        return;
+      }
+
+      const q = encodeURIComponent(qRaw);
+      const res = await fetch(`/api/files?q=${q}&page=${page}&pageSize=${pageSize}`);
       const data = await res.json();
       if (!res.ok) {
         metaEl.textContent = data.error || 'Failed to load files';
         rowsEl.innerHTML = '';
         return;
       }
+
+      currentPage = data.page;
+      totalPages = data.totalPages;
       metaEl.textContent = `Root: ${data.mediaRoot} • ${data.count} result(s)`;
       renderRows(data.files);
+      updatePager();
     }
 
     async function checkExists() {
@@ -99,11 +139,28 @@
         : `❌ No matches for "${name}"`;
     }
 
-    document.getElementById('searchBtn').addEventListener('click', loadFiles);
-    document.getElementById('refreshBtn').addEventListener('click', () => { queryEl.value=''; loadFiles(); });
+    let typingTimer;
+    queryEl.addEventListener('input', () => {
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => loadFiles(1), 220);
+    });
+
+    document.getElementById('searchBtn').addEventListener('click', () => loadFiles(1));
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      queryEl.value = '';
+      loadFiles(1);
+    });
     document.getElementById('existsBtn').addEventListener('click', checkExists);
 
-    loadFiles();
+    prevBtn.addEventListener('click', () => {
+      if (currentPage > 1) loadFiles(currentPage - 1);
+    });
+
+    nextBtn.addEventListener('click', () => {
+      if (currentPage < totalPages) loadFiles(currentPage + 1);
+    });
+
+    updatePager();
   </script>
 </body>
 </html>
